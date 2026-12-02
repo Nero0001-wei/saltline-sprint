@@ -4,6 +4,9 @@
 
   const schemes = {
     player: { shadow: '#783b2c', body: '#d56a31', mid: '#ef8937', top: '#ffac46', rim: '#ffda72', stripe: '#fff0ad' },
+    apex:   { shadow: '#782431', body: '#ba352f', mid: '#e54d36', top: '#fa6549', rim: '#ff9e70', stripe: '#ffd4a1' },
+    gt:     { shadow: '#143a38', body: '#205549', mid: '#328065', top: '#529779', rim: '#9dc2a2', stripe: '#efd7a0' },
+    pulse:  { shadow: '#31395e', body: '#677b9e', mid: '#99becb', top: '#ccedf0', rim: '#e7ffff', stripe: '#60f4ed' },
     rivalRed: { shadow: '#702335', body: '#b92d43', mid: '#df3c4b', top: '#fb5454', rim: '#ff9e7b', stripe: '#fff0d0' },
     rivalBlue: { shadow: '#202f62', body: '#304a99', mid: '#4268c4', top: '#518bea', rim: '#9dc6ff', stripe: '#ffe17d' },
     cyan:   { shadow: '#215369', body: '#258c9a', mid: '#39aeb4', top: '#70d5cd', rim: '#b5eee0', stripe: '#174958' },
@@ -16,6 +19,23 @@
   const cars = new Map();
   const chaseSprites = new Map();
   const props = new Map();
+
+  // At each longitudinal station, specify the half-width and centre deck
+  // height. The raised arches and glasshouse are stacked onto this body.
+  const sports = {
+    apex: {
+      body: [[-17,3.2,2.8],[-15,7.4,3.8],[-11,9.1,4.8],[-5,8.5,5.3],[2,8.0,5.4],[9,9.7,6.0],[14,9.25,5.8],[16.5,8.15,5.1]],
+      axles: [-10.55,10.1], canopy: { base: 5.1, roof: 9.0, front: -11.1, rear: 6.5, topFront: -4.4, topRear: 1.2, width: 7.1, crown: 5.4 }
+    },
+    gt: {
+      body: [[-17.2,4.4,3.5],[-15.2,7.7,4.9],[-10,9.1,5.9],[-5.8,8.25,5.9],[0,7.9,5.4],[6.8,8.65,5.8],[10.1,9.2,6.1],[14.3,8.35,5.8],[16.4,6.95,5.2]],
+      axles: [-10.85,9.4], canopy: { base: 5.2, roof: 10.5, front: -5.7, rear: 13.3, topFront: -.5, topRear: 5.8, width: 7.4, crown: 5.65 }
+    },
+    pulse: {
+      body: [[-16.4,5.8,3.2],[-14.5,8.2,4.1],[-10.4,9.35,4.9],[-6,8.75,5.3],[.8,8.05,5.4],[6.8,9.0,5.8],[10.2,9.65,6.1],[13.5,9.45,5.9],[14.8,8.7,5.8]],
+      axles: [-10.0,9.1], canopy: { base: 5.1, roof: 9.6, front: -12.0, rear: 11.25, topFront: -3.5, topRear: 4.6, width: 7.75, crown: 5.0 }
+    }
+  };
 
   function tile(width, height, paint) {
     const canvas = document.createElement('canvas');
@@ -205,8 +225,160 @@
     return z > 5.5 ? p.top : p.mid;
   }
 
+  function profileAt(points, y) {
+    if (y < points[0][0]) return null;
+    for (let i = 1; i < points.length; i++) {
+      const end = points[i];
+      if (y > end[0]) continue;
+      const start = points[i-1];
+      const t = (y - start[0]) / (end[0] - start[0]);
+      return { width: start[1] + (end[1]-start[1]) * t, deck: start[2] + (end[2]-start[2]) * t };
+    }
+    return null;
+  }
+
+  function sportGlass(x, y, z, kind, p, canopy) {
+    if (z < canopy.base || z > canopy.roof) return null;
+    const t = (z-canopy.base) / (canopy.roof-canopy.base);
+    const front = canopy.front + (canopy.topFront-canopy.front)*t;
+    const rear = canopy.rear + (canopy.topRear-canopy.rear)*t;
+    const width = canopy.width + (canopy.crown-canopy.width)*t -
+      .30 * Math.max(0, 2.4 - Math.min(y-front, rear-y));
+    const a = Math.abs(x);
+    if (y < front || y > rear || a > width) return null;
+    const roof = t > .90;
+    const side = a > width-.75;
+    const quarterPillar = y > rear-1.25 && a > width-1.15;
+    if (roof && kind !== 'pulse') {
+      if (kind === 'gt' && a < 1.2) return p.stripe;
+      return x < -width+1 ? p.rim : x > width-1 ? p.mid : p.top;
+    }
+    if (quarterPillar || (side && (t < .11 || t > .88))) return x < 0 ? p.top : p.mid;
+    if (side) {
+      if (y < front+.64 || Math.abs(y-(kind === 'gt' ? 4.5 : 1.2)) < .34) return '#27353c';
+      if (y > rear-1) return p.body;
+      if (y < front+2.25 && t > .45) return x < 0 ? '#8db2ba' : '#647e8d';
+      if (t < .25) return '#293c49';
+      return y+t*3 < 1 ? '#486171' : '#364a5a';
+    }
+    if (kind === 'pulse' && roof && a > width-1.2) return p.top;
+    if (t < .12) return '#22313c';
+    const streak = x + (z-canopy.base) * .73 - 1.8;
+    if (streak > -3.5 && streak < -2.8) return '#8bafbc';
+    if (streak >= -2.8 && streak < -1.3) return '#678c9c';
+    if (t < .24) return '#304451';
+    if (streak < -3.5) return '#526f80';
+    if (a > width-1.25) return '#25394a';
+    return kind === 'pulse' ? (streak < 3 ? '#354967' : '#27384f') : '#3d5361';
+  }
+
+  function sportTail(a, z, kind, p) {
+    if (z < 3.0) {
+      if (kind !== 'pulse' && a > 4.0 && a < 5.4 && z > 2.15) return '#b3aba0';
+      return Math.abs((a+.2)%2-1)<.22 ? '#49505a' : '#1e242e';
+    }
+    if (kind === 'gt') {
+      const lamp = Math.min(Math.hypot(a-4.35,z-4.58), Math.hypot(a-6.0,z-4.58));
+      if (lamp < .54) return '#ff704f';
+      if (lamp < .90) return '#743539';
+      if (z > 3.37 && z < 3.75) return '#c6bea0';
+      if (a < 1.4 && z < 4.5) return '#cbbf9d';
+      return z > 5.02 ? p.mid : '#213b3a';
+    }
+    if (kind === 'pulse') {
+      const light = 4.15 + Math.max(0,a-5)*.25;
+      if (a > .6 && a < 8.4 && z > light && z < light+.6) return '#ff6285';
+      if (z > 3.6 && z < 5.1) return '#292e4b';
+      return z >= 5.1 ? p.mid : p.shadow;
+    }
+    const light = 4.1 + Math.max(0,a-3.25)*.18;
+    if (a > 2.5 && a < 8.0 && z >= light && z < light+.56) return '#ff9273';
+    if (a < 2.35 && z < 4.0) return '#686973';
+    return z < 4.95 ? '#3e2a35' : p.body;
+  }
+
+  function sportPixel(x,y,z,kind,p,car,section) {
+    const a = Math.abs(x);
+    const dy = Math.min(Math.abs(y-car.axles[0]), Math.abs(y-car.axles[1]));
+    const r2 = dy*dy + (z-3.12)*(z-3.12);
+    const wheel = r2 <= 9.72 ? tyre(a,dy,z) : null;
+    if (kind === 'apex' && y > 12.4 && y < 14.7) {
+      if (a > 8.25 && a < 9.55 && z > 7.1 && z < 8.57) return p.body;
+      if (a < 9.4 && z > 7.4 && z < 8.0) return y < 13.15 ? '#515660' : '#2c3039';
+      if (a > 4.4 && a < 5.25 && z > 5.35 && z < 7.55) return '#383c45';
+    }
+    const mirrorY = car.canopy.front + 3.8;
+    if (a > 6.5 && a < 9.6 && Math.abs(y-mirrorY) < .91 && z >= 5.85 && z < 6.84) {
+      return a < 8.05 ? '#32414a' : y > mirrorY+.38 ? '#b0c6c6' : p.mid;
+    }
+    const canopy = sportGlass(x,y,z,kind,p,car.canopy);
+    if (canopy) return canopy;
+    if (!section) return wheel;
+    const haunch = Math.max(0, 1 - dy / 5.8) * Math.min(1, Math.max(0, (a-4.75)/2.2));
+    const width = section.width - Math.max(0,3.2-z)*.40;
+    const roof = section.deck + (7.05-section.deck)*haunch - Math.max(0,a-width+1.15)*.38;
+    if (z < 1.55 || z > roof || a > width || (a > 6.7 && r2 < 11.85)) return wheel;
+    const rear = car.body[car.body.length-1][0];
+    const nose = car.body[0][0];
+    if (y > rear-1.2) return sportTail(a,z,kind,p);
+    if (z < 2.50) return '#262d36';
+
+    const top = z >= roof-.55;
+    const edge = a > width-.78;
+    if (kind === 'gt' && y < -11.4) {
+      const lens = ((a-6.15)/1.62)**2 + ((y+13.65)/1.60)**2;
+      if (lens <= 1 && top) {
+        if (lens > .67) return '#c6bd96';
+        return y < -13.5 ? '#fff0cb' : '#adb9ab';
+      }
+      if (y < -15.65) {
+        const grille = (a/4.0)**2 + ((z-3.54)/.85)**2;
+        if (grille < .72) return a%1.42 < .33 ? '#758a84' : '#263735';
+        if (grille < 1.2) return '#b7b99c';
+        return top ? p.top : p.body;
+      }
+    }
+    if (y < nose+5.0 && (edge || top)) {
+      const lampBand = y-nose - (1.4+(a-4)*.55);
+      if (kind !== 'gt' && a > 4.25 && Math.abs(lampBand) < .62) {
+        return lampBand < .30 ? '#fff5d7' : '#9ebbc3';
+      }
+      if (kind === 'pulse' && a < 4.35 && y < nose+.85 && z > 2.85) return p.stripe;
+    }
+    if (y < nose+1.1) return a < 4 && z < 3.9 ? '#263037' : p.mid;
+    if (edge && !top) {
+      if (dy < 3.75 && r2 < 14.4) return x < 0 ? p.rim : p.mid;
+      if (kind === 'apex' && y > -.8 && y < 5.8 && z > 2.9 && z < 3.25+(y+.8)*.35) return '#352f34';
+      if (kind === 'pulse' && z < 3.75) return z < 3.05 ? p.stripe : p.shadow;
+      if (kind === 'gt' && z < 2.98) return p.stripe;
+      if (kind === 'gt' && y > -6.65 && y < -3.4 && z > 3.95 && z < 4.95) {
+        return (y+6.65)%1.12 < .68 ? p.shadow : p.mid;
+      }
+      if (y > -5.4 && y < 5.5 && z > 4.65 && Math.abs(y-2.1) < .8) return '#39474c';
+      return z < 3.55 ? p.shadow : x < 0 ? p.mid : p.body;
+    }
+    if (kind === 'gt') {
+      if (a < 1.05 || (a > 1.52 && a < 1.90)) return p.stripe;
+      if (a > 4.55 && a < 5.12 && y < -5.8 && y > -14.6) return p.mid;
+    } else if (kind === 'apex') {
+      if (y > 5.1 && y < 11.8 && a < 4.35) {
+        return (y-5.1)%1.55 < .63 ? '#625456' : '#302e37';
+      }
+      if (y < -9 && a < .66) return p.stripe;
+      if (y < -10 && a > 2.45 && a < 3.70 && y > -13.75) return p.body;
+    } else {
+      if (y > 10.2 && y < 13.7 && a < 5.0) return a < 1.1 ? p.stripe : '#465772';
+      if (y < -8.7 && a > 3.4 && a < 4.2) return p.body;
+    }
+    if (a > width-1.4) return x < 0 ? p.rim : p.mid;
+    return top || z > 4.7 ? p.top : p.mid;
+  }
+
   function makeCar(kind) {
     const p = schemes[kind];
+    const sport = sports[kind];
+    const sections = sport && Array.from({length:sliceLength}, (_,row) =>
+      profileAt(sport.body,(row+.5-sliceLength/2)/texelsPerUnit));
     const count = kind === 'van' ? 40 : 33;
     const slices = Array.from({length:count}, (_,zIndex) =>
       tile(sliceWidth,sliceLength,ctx => {
@@ -217,7 +389,7 @@
           const y = (row+.5 - sliceLength/2)/texelsPerUnit;
           for (let col=0;col<sliceWidth;col++) {
             const x = (col+.5 - sliceWidth/2)/texelsPerUnit;
-            const color = bodyPixel(x,y,z,kind,p);
+            const color = sport ? sportPixel(x,y,z,kind,p,sport,sections[row]) : bodyPixel(x,y,z,kind,p);
             if (color) pixels[row*sliceWidth+col] = ink32(color);
           }
         }
@@ -367,12 +539,13 @@
   // planar details across the layers keeps window seals and spokes unbroken when
   // viewed almost edge-on. The surrounding geometry still comes from the slices.
   const faceDensity = 6;
-  let alloy;
+  const alloys = new Map();
   const rearWindows = new Map();
 
-  function wheelFace() {
-    if (alloy) return alloy;
-    alloy = pixelTile(37,37,(col,row) => {
+  function wheelFace(kind) {
+    const style = sports[kind] ? kind : 'standard';
+    if (alloys.has(style)) return alloys.get(style);
+    const alloy = pixelTile(37,37,(col,row) => {
       const a = col/faceDensity, b = row/faceDensity;
       const r = Math.hypot(a,b);
       if (r > 2.96) return null;
@@ -380,11 +553,21 @@
       if (r > 2.31) return '#3a424a';
       if (r > 2.05) return b < .2 ? '#c5cdc6' : '#819194';
       if (r < .52) return '#bfc8bd';
-      const spoke = Math.cos(Math.atan2(b,a) * 5 + .45);
+      const angle = Math.atan2(b,a);
+      if (style === 'gt') {
+        if (r < .66) return '#e7d8ad';
+        return Math.cos(angle*9 + r*.5) > .12 ? '#b6a27c' : '#53504b';
+      }
+      if (style === 'pulse') {
+        if (r > 1.85) return '#7fc5ca';
+        return Math.cos(angle*3-r*.55) > -.35 ? '#acbec9' : '#38445a';
+      }
+      const spoke = Math.cos(angle * (style === 'apex' ? 7 : 5) + .45);
       if (spoke > .69) return b < .5 ? '#a9b5b1' : '#91a09f';
       if (spoke > .44) return '#727f84';
       return '#354049';
     });
+    alloys.set(style,alloy);
     return alloy;
   }
 
@@ -408,6 +591,7 @@
   function makeChaseSprite(kind, angle, braking) {
     if (!cars.has(kind)) cars.set(kind, makeCar(kind));
     const { slices, shadow } = cars.get(kind);
+    const sport = sports[kind];
     const c = Math.cos(angle), s = Math.sin(angle);
     return tile(stampWidth, stampHeight, ctx => {
       ctx.imageSmoothingEnabled = false;
@@ -425,17 +609,17 @@
       });
       if (Math.abs(s) > .06) {
         const side = Math.sign(s)*9.13;
-        const image = wheelFace();
+        const image = wheelFace(kind);
         const k = stampDensity/faceDensity;
         const axleDistance = kind === 'van' ? 10.7 : 9.95;
-        for (const y of [-axleDistance, axleDistance]) {
+        for (const y of sport ? sport.axles : [-axleDistance, axleDistance]) {
           ctx.setTransform(-s*k,chasePitch*c*k,0,chaseLift*k,
             groundX+(c*side-s*y)*stampDensity,
             groundY+(chasePitch*(s*side+c*y)-3.12*chaseLift)*stampDensity);
           ctx.drawImage(image,-image.width/2,-image.height/2);
         }
       }
-      if (kind !== 'van' && c > .12) {
+      if (!sport && kind !== 'van' && c > .12) {
         const image = rearWindow(kind);
         const z = 8.87;
         const y = (kind === 'pink' ? 13.6 : 12.7) - (z-6.3)*1.48;
@@ -445,9 +629,25 @@
         ctx.drawImage(image,-image.width/2,-image.height/2);
       }
       if (braking && c > .15) {
-        const rear = kind === 'van' ? 16.4 : 16;
+        const rear = sport ? sport.body[sport.body.length-1][0] : kind === 'van' ? 16.4 : 16;
         ctx.setTransform(c*stampDensity,chasePitch*s*stampDensity,0,chaseLift*stampDensity,
           groundX - s*rear*stampDensity,groundY + chasePitch*c*rear*stampDensity);
+        if (sport) {
+          for (let x = -8; x <= 8; x += 1/3) {
+            const a = Math.abs(x);
+            if (kind === 'gt') {
+              if (Math.min(Math.abs(a-4.35),Math.abs(a-6)) > .61) continue;
+              ctx.fillStyle = '#ffb799';
+              ctx.fillRect(x,-4.94,.35,.74);
+            } else {
+              if (a < (kind === 'pulse' ? .6 : 2.5)) continue;
+              const z = kind === 'pulse' ? 4.15+Math.max(0,a-5)*.25 : 4.1+Math.max(0,a-3.25)*.18;
+              ctx.fillStyle = '#fff2c6';
+              ctx.fillRect(x,-z-.55,.35,.56);
+            }
+          }
+          return;
+        }
         for (const side of [-1,1]) {
           for (let i = 0; i < 3; i++) {
             ctx.fillStyle = '#fff2af';
@@ -466,7 +666,7 @@
 
   function drawChaseCar(ctx, x, y, angle = 0, kind = 'player', scale = 1, braking = false) {
     if (!Object.hasOwn(schemes, kind)) kind = 'player';
-    const turns = kind === 'player' ? 512 : 128;
+    const turns = kind === 'player' || sports[kind] ? 512 : 128;
     const sector = (Math.round(angle * turns / (2 * Math.PI)) % turns + turns) % turns;
     const key = kind + '/' + sector + (braking ? '/brake' : '');
     let image = chaseSprites.get(key);

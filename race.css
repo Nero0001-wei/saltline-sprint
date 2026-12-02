@@ -127,7 +127,7 @@ kbd { border: 1px solid #9f7e45; border-radius: 3px; font: 600 .68em var(--mono)
 #cockpit:not([data-phase="finished"]) .record { display: none; }
 .touch { display: none; }
 @media (pointer: coarse) {
-  #cockpit:is([data-phase="ready"],[data-phase="running"]) .touch { position: absolute; z-index: 3; display: flex; justify-content: space-between; inset: auto var(--gutter) 18%; pointer-events: none; }
+  #cockpit[data-phase="running"] .touch { position: absolute; z-index: 3; display: flex; justify-content: space-between; inset: auto var(--gutter) 18%; pointer-events: none; }
   .touch>div { gap: clamp(4px,.7cqw,10px); }
   .touch button { width: clamp(37px,7.5cqw,72px); height: clamp(35px,6.5cqw,62px); padding: 0; border: 1px solid #b8c4aa99; border-radius: 4px; background: #1c2529bd; font-weight: 700; font-size: clamp(12px,2.2cqw,20px); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
   .touch button:active { color: var(--amber); background: #35433e; }
@@ -140,4 +140,100 @@ kbd { border: 1px solid #9f7e45; border-radius: 3px; font: 600 .68em var(--mono)
   #cockpit:is([data-phase="paused"],[data-phase="finished"]) .tools { flex-direction: column; }
   #cockpit[data-phase="finished"] .race-menu { padding: 7px 12px; gap: 4px; }
   #split-results { margin: .3em 0; padding: .3em 0; }
+}
+
+#garage, #change-car { display: none; }
+#cockpit:is([data-phase="paused"], [data-phase="finished"]) #change-car {
+  display: block; flex: none; padding: .3em .8em; color: #d4d9ca;
+  background: transparent; border: 0; font-size: clamp(11px,1.25cqw,17px); text-decoration: underline; text-underline-offset: .26em;
+}
+#cockpit[data-phase="ready"] :is(#track, .rearview, .route, .dashboard, .touch) { display: none; }
+#cockpit[data-phase="ready"] #garage {
+  position: absolute; inset: 0; z-index: 5; display: grid; grid-template-rows: auto minmax(0,1fr) 15%;
+  gap: 1.8cqw; padding: 2.6cqw 4cqw 10.8cqw;
+  color: #eeeade; background: linear-gradient(155deg,#293336 0%,#1d2629 46%,#161c20 100%);
+  box-shadow: inset 0 0 0 1px #526062;
+}
+#garage { --paint: #ff8b69; }
+#garage[data-car="gt"], .garage-choice[data-car="gt"] { --paint: #7ce3b6; }
+#garage[data-car="pulse"], .garage-choice[data-car="pulse"] { --paint: #8edbff; }
+.garage-header { padding-right: 8cqw; }
+.garage-brand { display: flex; align-items: center; gap: .8em; color: #c9d2cb; font: 700 clamp(8px,1.05cqw,16px)/1.2 var(--mono); letter-spacing: .18em; }
+.garage-brand .flag { color: var(--amber); }
+#garage-title { margin: .6cqw 0 0; font-size: clamp(18px,3.15cqw,48px); line-height: 1.12; letter-spacing: .055em; }
+#cockpit[data-phase="ready"] .tools { top: 3.3cqw; right: 4cqw; }
+.garage-bay {
+  position: relative; overflow: hidden; isolation: isolate; min-height: 0;
+  border: 1px solid #47565a; border-bottom-color: #61706b;
+  background: linear-gradient(90deg,#232d31,#49504f 39%,#414a4b 60%,#222c31);
+}
+.bay-door {
+  position: absolute; inset: 0 12% 34%;
+  border-inline: .8cqw solid #303b3d;
+  background: linear-gradient(90deg,#1e292e99,transparent 17% 83%,#1e292e99),
+    repeating-linear-gradient(0deg,#202a2b 0 .25cqw,#52605e .3cqw .42cqw,#424e50 .45cqw 1.95cqw);
+  box-shadow: -1.5cqw 0 0 #4d5857,1.5cqw 0 0 #4d5857;
+}
+.bay-door::before, .bay-door::after {
+  content: ""; position: absolute; top: 33%; width: .6cqw; height: 47%;
+  background: #ffe5ac; box-shadow: 0 0 1.6cqw #ffcc75,0 0 4.5cqw #ffc2607d;
+}
+.bay-door::before { left: -5.4cqw; } .bay-door::after { right: -5.4cqw; }
+.bay-lights {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% -10%,#fbd3954a 0%,transparent 54%),
+    linear-gradient(90deg,#101c2280,transparent 17% 83%,#101c2280);
+}
+.bay-floor {
+  position: absolute; inset: 66% 0 0; border-top: .6cqw solid #19272a;
+  background: repeating-linear-gradient(111deg,transparent 0 17cqw,#2330379c 17.05cqw 17.2cqw),
+    linear-gradient(#38474a,#263339 43%,#1c282d);
+}
+.bay-platform {
+  position: absolute; width: 80%; height: 27%; left: 10%; bottom: 9%;
+  clip-path: polygon(12% 0,88% 0,100% 51%,100% 68%,89% 100%,11% 100%,0 68%,0 51%);
+  background: linear-gradient(0deg,#202b2d 0 13%,#9e9b80 14% 17%,#6a7470 18% 22%,#566461 24%,#415052 100%);
+}
+.bay-platform::after {
+  content: ""; position: absolute; inset: 9% 3.5% 27%;
+  clip-path: polygon(11% 0,89% 0,100% 62%,90% 100%,10% 100%,0 62%);
+  background: linear-gradient(172deg,#475454,#66716a 65%,#566261);
+}
+#garage-preview {
+  position: absolute; bottom: 2%; left: 0; width: 100%; height: 82%; object-fit: contain;
+  touch-action: none; cursor: grab; image-rendering: pixelated;
+}
+#garage-preview:active { cursor: grabbing; }
+.garage-spec { position: absolute; z-index: 1; top: 5.5%; left: 3%; pointer-events: none; text-shadow: 0 2px 0 #1c272bb0; }
+.garage-spec>div { display: flex; align-items: baseline; gap: 1.2cqw; }
+#garage-model { color: var(--paint); font: italic 850 clamp(16px,4.7cqw,78px)/1 "Barlow Condensed","Avenir Next Condensed",Impact,system-ui,sans-serif; letter-spacing: -.025em; }
+#garage-name { font-size: clamp(12px,2cqw,32px); }
+#garage-detail { display: block; margin-top: .45cqw; color: #e3e4d8; font-size: clamp(9px,1.25cqw,20px); }
+.rotate-hint { position: absolute; bottom: 3%; right: 2%; color: #c3d0cc; font: 500 clamp(8px,1.07cqw,16px)/1.2 var(--mono); pointer-events: none; }
+.rotate-hint span { color: #e8d7ad; }
+.garage-lineup { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.3cqw; min-height: 0; }
+.garage-choice {
+  --paint: #ff8b69; position: relative; display: flex; align-items: center; justify-content: center;
+  gap: .35cqw; padding: .5cqw .8cqw; min-width: 0; border: 1px solid #465355; border-radius: 2px;
+  background: linear-gradient(160deg,#303c3f,#273135); color: #d2d9d0; font-size: clamp(10px,1.55cqw,24px); font-weight: 700;
+}
+.garage-choice canvas { width: 52%; height: auto; image-rendering: pixelated; }
+.garage-choice span { white-space: nowrap; }
+.garage-choice:hover { border-color: #a6afa2; }
+.garage-choice[aria-pressed="true"] { color: #fff6de; border-color: var(--amber); box-shadow: inset 0 -.36cqw var(--amber); background: linear-gradient(155deg,#48483c,#333a37); }
+.garage-choice[aria-pressed="true"]::after {
+  content: ""; position: absolute; right: 0; top: 0; width: 1.25cqw; height: 1.25cqw;
+  background: var(--amber); clip-path: polygon(0 0,100% 0,100% 100%);
+}
+#cockpit[data-phase="ready"] .race-menu {
+  inset: auto 4cqw 2.1cqw; height: 6.6cqw; transform: none; flex-direction: row-reverse;
+  justify-content: space-between; border-top: 1px solid #455153; padding-top: 1.5cqw;
+}
+#cockpit[data-phase="ready"] #action { min-height: 32px; padding: .45em 1.2em; font-size: clamp(13px,1.75cqw,24px); }
+#cockpit[data-phase="ready"] .bindings { gap: .45em; padding: 0; background: transparent; color: #bac5bd; }
+.bindings kbd { color: #e0e4d9; border-color: #6a776f; padding: .22em .5em; font-size: .95em; }
+@container (max-width: 450px) {
+  #cockpit[data-phase="ready"] #garage { padding-bottom: max(48px,13.5cqw); grid-template-rows: auto minmax(0,1fr) max(38px,16%); }
+  #cockpit[data-phase="ready"] .race-menu { height: auto; bottom: 1.65cqw; }
+  #garage-preview { height: 80%; }
 }

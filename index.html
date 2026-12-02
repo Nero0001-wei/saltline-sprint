@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101517">
   <title>盐岸冲刺 · Saltline Sprint</title>
-  <link rel="stylesheet" href="race.css?v=rivals">
-  <script defer src="race-art.js?v=rivals"></script>
+  <link rel="stylesheet" href="race.css?v=garage">
+  <script defer src="race-art.js?v=garage"></script>
   <script defer src="race-track.js"></script>
   <script defer src="race-sim.js?v=rivals"></script>
   <script defer src="race-landmarks.js"></script>
   <script defer src="race-scene.js"></script>
   <script defer src="race-audio.js?v=rivals"></script>
-  <script defer src="race.js?v=rivals"></script>
+  <script defer src="race-garage.js?v=garage"></script>
+  <script defer src="race.js?v=garage"></script>
 </head>
 <body>
   <main id="game" aria-label="盐岸冲刺">
@@ -42,6 +43,29 @@
         <div class="standing"><span>名次</span> <b id="position" aria-live="polite">—/3</b></div>
         <div class="chrono"><span class="chrono-label">计时</span><b id="clock">00:00.00</b></div>
       </div>
+      <section id="garage" data-car="apex" aria-labelledby="garage-title">
+        <header class="garage-header">
+          <div class="garage-brand"><i class="flag" aria-hidden="true"></i><span lang="en">SALTLINE SPRINT</span></div>
+          <h1 id="garage-title">赛前选车</h1>
+        </header>
+        <div class="garage-bay">
+          <div class="bay-door" aria-hidden="true"></div>
+          <div class="bay-lights" aria-hidden="true"></div>
+          <div class="bay-floor" aria-hidden="true"></div>
+          <div class="bay-platform" aria-hidden="true"></div>
+          <div class="garage-spec" aria-live="polite" aria-atomic="true">
+            <div><span id="garage-model" lang="en">APEX</span><strong id="garage-name">赤隼</strong></div>
+            <span id="garage-detail">中置楔形跑车</span>
+          </div>
+          <canvas id="garage-preview" width="720" height="300" aria-label="赛车外观预览"></canvas>
+          <small class="rotate-hint"><span aria-hidden="true">↔</span> 拖动旋转</small>
+        </div>
+        <div class="garage-lineup" role="group" aria-label="选择赛车">
+          <button type="button" class="garage-choice" data-car="apex" aria-pressed="true"><canvas data-car-thumb="apex" width="100" height="44" aria-hidden="true"></canvas><span>赤隼</span></button>
+          <button type="button" class="garage-choice" data-car="gt" aria-pressed="false"><canvas data-car-thumb="gt" width="100" height="44" aria-hidden="true"></canvas><span>翠影 GT</span></button>
+          <button type="button" class="garage-choice" data-car="pulse" aria-pressed="false"><canvas data-car-thumb="pulse" width="100" height="44" aria-hidden="true"></canvas><span>冰脉</span></button>
+        </div>
+      </section>
       <div class="race-menu">
         <div id="panel" hidden>
           <h1 id="panel-title"></h1>
@@ -50,8 +74,9 @@
           <dl id="split-results" hidden aria-label="各赛段用时"></dl>
           <p class="record">个人最佳 <b id="best">--:--.--</b></p>
         </div>
-        <button type="button" id="action"><span id="action-icon" aria-hidden="true">▶</span><span id="action-label">开始竞速</span><kbd id="shortcut">Enter</kbd></button>
-        <div class="bindings"><span>↑ 加速</span><span>↓ 刹车</span><span>← → 转向</span></div>
+        <button type="button" id="action"><span id="action-icon" aria-hidden="true">▶</span><span id="action-label">确认发车</span><kbd id="shortcut">Enter</kbd></button>
+        <button type="button" id="change-car">返回车库</button>
+        <div class="bindings"><kbd>←</kbd><kbd>→</kbd><span>选择赛车</span></div>
       </div>
       <span class="sr" id="phase" role="status">准备发车</span>
     </section>

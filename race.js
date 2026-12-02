@@ -21,6 +21,7 @@
   const mirrorView = { focal: 70, height: 15, setback: -13, horizon: 11, near: 3 };
   const recordKey = 'saltline-coast-3200-rivals-v2-best';
   const audio = RaceAudio.create();
+  const garage = RaceGarage.create();
   const soundKey = 'saltline-sound-enabled';
   let soundEnabled = true;
   try { soundEnabled = localStorage.getItem(soundKey) !== 'off'; } catch { /* Use the session setting. */ }
@@ -72,7 +73,7 @@
   }
 
   const copy = {
-    ready: ['开始竞速','▶','Enter','准备发车'],
+    ready: ['确认发车','▶','Enter','选择赛车'],
     running: ['暂停','Ⅱ','Space','冲刺中'],
     paused: ['继续驾驶','▶','Space','已暂停'],
     finished: ['再跑一次','↻','Enter','已完赛']
@@ -131,6 +132,7 @@
       keyboard.clear();
       fingers.clear();
       const paused = next === 'paused';
+      el('change-car').textContent = paused ? '结束本局并换车' : '返回车库';
       el('panel-title').textContent = paused ? '已暂停' : '第 ' + state.finishPosition + ' 名完赛';
       el('panel-value').textContent = paused ? '' : timeText(state.time);
       el('panel-detail').textContent = paused ? '按空格继续驾驶' :
@@ -151,6 +153,7 @@
     }
     previousFrame = undefined;
     setPhase('running');
+    canvas.focus({ preventScroll: true });
   }
 
   function finish() {
@@ -231,7 +234,7 @@
         ctx.restore();
       }
     }
-    RaceArt.drawChaseCar(ctx, p.x, p.y, viewAngle, 'player', p.scale, braking);
+    RaceArt.drawChaseCar(ctx, p.x, p.y, viewAngle, garage.car, p.scale, braking);
     ctx.restore();
   }
 
@@ -307,6 +310,7 @@
   }
 
   function frame(now) {
+    if (phase === 'ready') garage.animate(now);
     if (phase === 'running') {
       const dt = previousFrame === undefined ? 0 : Math.min(0.1,(now-previousFrame)/1000);
       const input = Object.fromEntries([...keyboard, ...fingers.values()].map(k=>[k,true]));
@@ -325,9 +329,15 @@
   }
 
   el('action').addEventListener('click',toggle);
+  el('change-car').addEventListener('click', () => {
+    if (phase !== 'paused' && phase !== 'finished') return;
+    setPhase('ready');
+    garage.showCar();
+    el('garage').querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  });
   el('sound').addEventListener('click', event => {
     toggleSound();
-    if (event.detail > 0) canvas.focus({ preventScroll: true });
+    if (event.detail > 0 && phase === 'running') canvas.focus({ preventScroll: true });
   });
 
   const game = el('game');
@@ -363,7 +373,9 @@
       return;
     }
     if (event.code === 'Space' || event.code === 'Enter') {
-      if (event.target === el('sound') || event.target === fullscreen) return;
+      if (event.target === el('sound') || event.target === fullscreen || event.target === el('change-car')) return;
+      const choice = event.target.closest?.('button[data-car]');
+      if (phase === 'ready' && choice && (event.code === 'Space' || choice.dataset.car !== garage.car)) return;
       event.preventDefault();
       if (!event.repeat) toggle();
       return;
@@ -371,6 +383,10 @@
     const key = keyMap[event.key];
     if (!key) return;
     event.preventDefault();
+    if (phase === 'ready' && (key === 'left' || key === 'right')) {
+      if (!event.repeat) garage.browse(key === 'left' ? -1 : 1);
+      return;
+    }
     if (phase === 'ready' && key === 'up') toggle();
     if (phase === 'running') {
       if (!event.repeat && soundEnabled) audio.unlock();
@@ -408,6 +424,5 @@
   syncSoundButton();
   syncFullscreenButton();
   setPhase('ready');
-  render();
   requestAnimationFrame(frame);
 })();
