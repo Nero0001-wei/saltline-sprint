@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101517">
+  <title>盐岸冲刺 · Saltline Sprint</title>
+  <link rel="stylesheet" href="race.css?v=rivals">
+  <script defer src="race-art.js?v=rivals"></script>
+  <script defer src="race-track.js"></script>
+  <script defer src="race-sim.js?v=rivals"></script>
+  <script defer src="race-landmarks.js"></script>
+  <script defer src="race-scene.js"></script>
+  <script defer src="race-audio.js?v=rivals"></script>
+  <script defer src="race.js?v=rivals"></script>
+</head>
+<body>
+  <main id="game" aria-label="盐岸冲刺">
+    <section id="cockpit" data-phase="ready" aria-label="驾驶画面">
+      <canvas id="track" width="800" height="600" tabindex="-1" aria-label="海岸公路三车竞速。与红色和蓝色赛车争夺第一名。左右键手动转向，上下键加速和刹车，空格暂停。">请使用支持 Canvas 的浏览器。</canvas>
+      <div class="rearview"><canvas id="mirror" width="140" height="40" aria-label="后视镜"></canvas></div>
+      <div class="route" aria-label="赛程">
+        <div class="route-name"><i class="flag" aria-hidden="true"></i><strong id="sector">盐湾渔港</strong></div>
+        <div class="distance"><b id="distance">0</b> / 3200 m</div>
+        <div class="route-progress"><progress id="progress" max="3200" value="0" aria-label="赛程进度"></progress></div>
+      </div>
+      <div class="tools">
+        <button type="button" id="sound" class="tool" aria-label="游戏音效" aria-pressed="true" title="音效（M）"><span class="sound-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="sr" id="sound-label">音效开</span></button>
+        <button type="button" id="fullscreen" class="tool" aria-label="全屏" aria-pressed="false" title="全屏"><span class="screen-icon" aria-hidden="true"></span></button>
+      </div>
+      <div id="signal" role="status" hidden></div>
+      <div class="touch" aria-label="触屏驾驶">
+        <div><button type="button" data-key="left" aria-label="向左转">←</button><button type="button" data-key="right" aria-label="向右转">→</button></div>
+        <div><button type="button" data-key="down" aria-label="刹车">刹车</button><button type="button" data-key="up" aria-label="加速">油门</button></div>
+      </div>
+      <div class="dashboard" role="group" aria-label="赛车仪表">
+        <div class="cowl" aria-hidden="true"></div>
+        <div class="speedometer">
+          <div class="speed-row"><b id="speed" aria-label="车速">0</b><span class="unit">KM/H</span></div>
+          <div class="rev-meter" aria-hidden="true"><i></i></div>
+        </div>
+        <div class="standing"><span>名次</span> <b id="position" aria-live="polite">—/3</b></div>
+        <div class="chrono"><span class="chrono-label">计时</span><b id="clock">00:00.00</b></div>
+      </div>
+      <div class="race-menu">
+        <div id="panel" hidden>
+          <h1 id="panel-title"></h1>
+          <strong id="panel-value"></strong>
+          <p id="panel-detail"></p>
+          <dl id="split-results" hidden aria-label="各赛段用时"></dl>
+          <p class="record">个人最佳 <b id="best">--:--.--</b></p>
+        </div>
+        <button type="button" id="action"><span id="action-icon" aria-hidden="true">▶</span><span id="action-label">开始竞速</span><kbd id="shortcut">Enter</kbd></button>
+        <div class="bindings"><span>↑ 加速</span><span>↓ 刹车</span><span>← → 转向</span></div>
+      </div>
+      <span class="sr" id="phase" role="status">准备发车</span>
+    </section>
+  </main>
+</body>
+</html>
