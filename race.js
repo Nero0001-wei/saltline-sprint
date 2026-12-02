@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const el = id => document.getElementById(id);
+  const brakeButton = document.querySelector('[data-key="down"]');
   const canvas = el('track');
   const ctx = canvas.getContext('2d');
   const viewport = { width: 400, height: 300 };
@@ -34,6 +35,8 @@
   const keyboard = new Set();
   const fingers = new Map();
   const marks = [];
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let impactAnimation;
   let state = RaceSim.create();
   let cameraHeading = state.heading;
   let phase = 'ready';
@@ -85,6 +88,10 @@
 
   function updateHUD() {
     el('speed').textContent = Math.round(state.speed * 3.6);
+    const unit = state.reversing ? 'R · KM/H' : 'KM/H';
+    if (el('speed-unit').textContent !== unit) el('speed-unit').textContent = unit;
+    const brakeLabel = state.reversing || (state.recovery && state.speed < 4) ? '倒车' : '刹车';
+    if (brakeButton.textContent !== brakeLabel) brakeButton.textContent = brakeLabel;
     el('clock').textContent = timeText(state.time);
     el('best').textContent = timeText(best);
     el('distance').textContent = Math.floor(state.s);
@@ -98,7 +105,9 @@
     if (phase === 'running') {
       const i = state.splitTimes.length - 1;
       if (state.eventTimer > 0) message = state.event;
-      else if (i >= 0 && state.time - state.splitTimes[i] < 3) {
+      else if (state.recovery && !state.reversing && state.speed < .5) {
+        message = state.contactBodies.size ? '倒车留出空间，再转向绕开' : '踩油门重新起步';
+      } else if (i >= 0 && state.time - state.splitTimes[i] < 3) {
         message = RaceTrack.sectors[i].name + '用时 ' + timeText(sectorTime(i));
       }
     }
@@ -108,6 +117,7 @@
 
   function setPhase(next) {
     phase = next;
+    if (next !== 'running') impactAnimation?.cancel();
     el('cockpit').dataset.phase = next;
     audio.setPhase(next);
     const [label, icon, shortcut, title] = copy[next];
@@ -175,6 +185,21 @@
     cameraHeading = state.heading - Math.max(-chaseView.maxLag, Math.min(chaseView.maxLag, lag));
   }
 
+  function shakeOnImpact(speed) {
+    if (reducedMotion.matches) return;
+    const strength = .35 + .65 * Math.min(speed / RaceSim.topSpeed, 1);
+    // Crop just enough extra road at each offset to keep the viewport filled.
+    function kick(x, y) {
+      const zoom = 1 + .021 * strength * Math.max(Math.abs(x), Math.abs(y));
+      return { transform: 'translate(' + x * strength + '%, ' + y * strength + '%) scale(' + zoom + ')' };
+    }
+    impactAnimation?.cancel();
+    impactAnimation = canvas.animate([
+      kick(.26, 1.15), kick(-.75, -.68), kick(.59, .36),
+      kick(-.32, -.21), kick(.12, .08), kick(0, 0)
+    ], { duration: 190 + 140 * strength, easing: 'ease-out' });
+  }
+
   function driverCamera(view, heading, size, setback = view.setback) {
     const { focal, height, horizon, near } = view;
     const sine = Math.sin(heading);
@@ -194,7 +219,7 @@
   }
 
   function addSkid(input) {
-    if (state.speed < 5 || (!input.down && state.slip <= 0)) return;
+    if (state.reversing || state.speed < 5 || (!input.down && state.slip <= 0)) return;
     const last = marks[marks.length - 1];
     if (last && Math.hypot(state.worldX - last.x, state.worldY - last.y) < 2) return;
     marks.push({ x: state.worldX, y: state.worldY, heading: state.heading });
@@ -216,7 +241,6 @@
 
   function drawPlayer(p, viewAngle, braking) {
     ctx.save();
-    if (state.cooldown > 0 && Math.floor(state.time * 10) % 2 === 0) ctx.globalAlpha = 0.78;
     if (state.boost > 0) {
       const rhythm = Math.floor(state.time * 24) % 4;
       const sine = Math.sin(viewAngle), cosine = Math.cos(viewAngle);
@@ -295,7 +319,7 @@
     ctx.drawImage(terrainCanvas, 0, 0);
     const entities = roadObjects(ctx, camera);
     const player = camera.project({ x:state.worldX, y:state.worldY });
-    const braking = keyboard.has('down') || [...fingers.values()].includes('down');
+    const braking = !state.reversing && (keyboard.has('down') || [...fingers.values()].includes('down'));
     const viewAngle = state.heading - camera.heading;
     entities.push({depth:player.depth, draw: () => drawPlayer(player, viewAngle, braking)});
     drawEntities(ctx, entities);
@@ -316,6 +340,7 @@
       const input = Object.fromEntries([...keyboard, ...fingers.values()].map(k=>[k,true]));
       const previousHeading = state.heading;
       RaceSim.step(state,dt,input);
+      if (state.impactSpeed > 0) shakeOnImpact(state.impactSpeed);
       audio.update(state,input);
       for (const cue of state.events) audio.play(cue);
       followTurn(previousHeading, dt);

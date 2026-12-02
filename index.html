@@ -8,17 +8,17 @@
   <link rel="stylesheet" href="race.css?v=garage">
   <script defer src="race-art.js?v=garage"></script>
   <script defer src="race-track.js"></script>
-  <script defer src="race-sim.js?v=rivals"></script>
+  <script defer src="race-sim.js?v=collision"></script>
   <script defer src="race-landmarks.js"></script>
   <script defer src="race-scene.js"></script>
-  <script defer src="race-audio.js?v=rivals"></script>
+  <script defer src="race-audio.js?v=collision"></script>
   <script defer src="race-garage.js?v=garage"></script>
-  <script defer src="race.js?v=garage"></script>
+  <script defer src="race.js?v=collision"></script>
 </head>
 <body>
   <main id="game" aria-label="盐岸冲刺">
     <section id="cockpit" data-phase="ready" aria-label="驾驶画面">
-      <canvas id="track" width="800" height="600" tabindex="-1" aria-label="海岸公路三车竞速。与红色和蓝色赛车争夺第一名。左右键手动转向，上下键加速和刹车，空格暂停。">请使用支持 Canvas 的浏览器。</canvas>
+      <canvas id="track" width="800" height="600" tabindex="-1" aria-label="海岸公路三车竞速。左右键转向，上键加速，下键刹车。撞停后可按下键倒车，空格暂停。">请使用支持 Canvas 的浏览器。</canvas>
       <div class="rearview"><canvas id="mirror" width="140" height="40" aria-label="后视镜"></canvas></div>
       <div class="route" aria-label="赛程">
         <div class="route-name"><i class="flag" aria-hidden="true"></i><strong id="sector">盐湾渔港</strong></div>
@@ -32,12 +32,12 @@
       <div id="signal" role="status" hidden></div>
       <div class="touch" aria-label="触屏驾驶">
         <div><button type="button" data-key="left" aria-label="向左转">←</button><button type="button" data-key="right" aria-label="向右转">→</button></div>
-        <div><button type="button" data-key="down" aria-label="刹车">刹车</button><button type="button" data-key="up" aria-label="加速">油门</button></div>
+        <div><button type="button" data-key="down">刹车</button><button type="button" data-key="up" aria-label="加速">油门</button></div>
       </div>
       <div class="dashboard" role="group" aria-label="赛车仪表">
         <div class="cowl" aria-hidden="true"></div>
         <div class="speedometer">
-          <div class="speed-row"><b id="speed" aria-label="车速">0</b><span class="unit">KM/H</span></div>
+          <div class="speed-row"><b id="speed" aria-label="车速">0</b><span class="unit" id="speed-unit">KM/H</span></div>
           <div class="rev-meter" aria-hidden="true"><i></i></div>
         </div>
         <div class="standing"><span>名次</span> <b id="position" aria-live="polite">—/3</b></div>

@@ -57,7 +57,7 @@
     return {
       id: kind, kind, active: true, s: 0, speed: 0, angle: 0, x: lane, vx: 0,
       homeLane: lane, targetLane: lane, pace, acceleration, decisionIn: 0,
-      boost: 0, lastPad: null, inContact: false, finishTime: null
+      boost: 0, lastPad: null, wait: 0, finishTime: null
     };
   }
 
@@ -73,7 +73,7 @@
       ).map(([distance]) => distance);
       const car = {
         id: 'car-' + index, x: baseLane, lane: baseLane, angle: 0, detours, s, speed, kind,
-        active: true, touched: false, overtaken: false
+        active: true, touched: false, overtaken: false, cruise: speed, wait: 0
       };
       moveTraffic(car, 0);
       objects.push(car);
@@ -81,7 +81,7 @@
     return {
       length: courseLength, s: 0, x: 0, speed: 0, vx: 0, angle: 0, time: 0,
       worldX: 0, worldY: 0, heading: RaceTrack.heading(0), travelHeading: RaceTrack.heading(0),
-      turnAmount: 0, blocked: '',
+      turnAmount: 0, blocked: '', recovery: false, reversing: false, impactSpeed: 0, contactBodies: new Set(),
       finished: false, boost: 0, slip: 0, cooldown: 0, event: '', eventTimer: 0,
       passed: 0, hits: 0, boosts: 0, carry: 0, splitTimes: [], events: [], objects,
       position: 1, finishPosition: null,
@@ -99,34 +99,118 @@
     return value + Math.sign(target - value) * change;
   }
 
-  function hit(state, object) {
+  // Rounded footprints are measured in the same world units as the sprites.
+  // Sweep their constituent circles to find the first surface hit, including
+  // during a turn or a moving car's lane change.
+  const carHull = { radius: 8.9, forward: [-7.5, 0, 7.5] };
+  const hulls = {
+    player: { radius: 9, forward: [-8, 0, 8] },
+    cyan: carHull, pink: carHull, rivalRed: carHull, rivalBlue: carHull,
+    van: { radius: 9.1, forward: [-7.5, 0, 7.5] },
+    crate: { radius: 6.5, side: [-4, 0, 4] },
+    barrier: { radius: 1.8, side: [-8.5, -4.2, 0, 4.2, 8.5] },
+    cone: { radius: 4, side: [0] }
+  };
+
+  function footprint(kind, x, y, heading) {
+    const shape = hulls[kind];
+    const a = shape.forward ? heading : heading + Math.PI / 2;
+    const dx = Math.sin(a), dy = -Math.cos(a);
+    return { radius: shape.radius, points: (shape.forward || shape.side).map(
+      offset => ({ x: x + dx * offset, y: y + dy * offset })) };
+  }
+
+  function bodyFootprint(body) {
+    const p = RaceTrack.point(body.s, body.x);
+    return footprint(body.kind, p.x, p.y, p.heading + (body.angle || 0));
+  }
+
+  function playerFootprint(state) {
+    return footprint('player', state.worldX, state.worldY, state.heading);
+  }
+
+  function nearContact(a, b) {
+    const limit = (a.radius + b.radius + 1) ** 2;
+    return a.points.some(p => b.points.some(q => (p.x-q.x)**2 + (p.y-q.y)**2 < limit));
+  }
+
+  function hitFraction(from, to, other) {
+    const radius = from.radius + other.radius;
+    let first = 1;
+    for (let i = 0; i < from.points.length; i++) {
+      const p = from.points[i], q = to.points[i];
+      const dx = q.x - p.x, dy = q.y - p.y;
+      const length2 = dx * dx + dy * dy;
+      if (length2 < 1e-16) continue;
+      for (const c of other.points) {
+        const x = p.x - c.x, y = p.y - c.y;
+        const dot = x * dx + y * dy;
+        if (dot >= 0) continue;
+        const clearance = x * x + y * y - radius * radius;
+        if (clearance <= 0) return 0;
+        const disc = dot * dot - length2 * clearance;
+        if (disc <= 0) continue;
+        first = Math.min(first, clearance / (-dot + Math.sqrt(disc)));
+      }
+    }
+    return first;
+  }
+
+  function firstSolid(state, field, from, to) {
+    let solid = null, travel = 1;
+    for (const body of field) {
+      if (!hulls[body.kind] || body.active === false || Math.abs(body.s - state.s) > 65) continue;
+      const t = hitFraction(from, to, bodyFootprint(body));
+      if (t < travel) { travel = t; solid = body; }
+    }
+    return { body: solid, travel };
+  }
+
+  function relativeSpeed(state, body) {
+    const playerSpeed = state.reversing ? -state.speed : state.speed;
+    if (!body.speed) return state.speed;
+    const angle = RaceTrack.heading(body.s) + (body.angle || 0) - state.travelHeading;
+    return Math.hypot(playerSpeed - body.speed * Math.cos(angle), body.speed * Math.sin(angle));
+  }
+
+  const impactLabels = { cone: '撞到路锥', barrier: '撞到路障', crate: '撞到货箱',
+    rivalRed: '撞到对手', rivalBlue: '撞到对手', shoulder: '撞到护栏', start: '起点边界' };
+
+  function stopAtImpact(state, body, speed) {
+    state.speed = state.vx = state.boost = state.slip = 0;
+    state.recovery = true;
+    state.reversing = false;
+    state.travelHeading = state.heading;
+    if (state.contactBodies.has(body)) return;
+    state.contactBodies.add(body);
+    state.hits++;
+    state.cooldown = .50;
+    state.impactSpeed = Math.max(state.impactSpeed, speed, 1);
+    const kind = typeof body === 'string' ? body : body.kind;
+    if (body.cruise || body.pace) {
+      body.speed = 0;
+      body.wait = .50;
+    }
+    state.events.push(kind === 'start' || kind === 'shoulder' ? 'shoulder' :
+      body.cruise || body.pace ? 'traffic' : kind);
+    message(state, (impactLabels[kind] || '撞到车辆') + ' · 倒车或转向脱困');
+  }
+
+  function crossSurface(state, object) {
+    object.touched = true;
+    state.events.push(object.kind);
     if (object.kind === 'boost') {
-      object.touched = true;
       object.active = false;
       state.boosts++;
       state.boost = 2.1;
       state.speed = Math.min(boostSpeed, Math.max(51, state.speed + 13));
-      state.events.push('boost');
       message(state, '加速带');
-      return;
-    }
-    if (state.cooldown > 0) return;
-    object.touched = true;
-    state.events.push(object.speed ? 'traffic' : object.kind);
-    if (object.kind === 'oil') {
+    } else {
       state.slip = 1.35;
       state.travelHeading += (state.x > 0 ? -1 : 1) * 0.24;
       state.speed *= 0.92;
       message(state, '油渍 · 抓地力下降');
-      return;
     }
-    state.hits++;
-    state.boost = 0;
-    state.cooldown = 1.3;
-    const lightContact = object.kind === 'cone';
-    state.speed *= lightContact ? 0.77 : 0.56;
-    const impact = { cone: '撞到路锥', barrier: '撞到路障', crate: '撞到货箱' };
-    message(state, object.speed ? '擦碰车辆' : impact[object.kind]);
   }
 
   // Project a proposed world position onto the local section of the course.
@@ -152,19 +236,36 @@
     return Math.atan2(Math.sin(angle), Math.cos(angle));
   }
 
-  function drive(state, input, dt) {
+  function drive(state, input, dt, field) {
+    let oldHeading = state.heading;
     const brake = Boolean(input.down);
     const accelerating = state.boost > 0 || Boolean(input.up);
     const roadSpeed = state.boost > 0 ? boostSpeed : accelerating ? topSpeed : cruiseSpeed;
-    const desiredSpeed = brake ? 0 : Math.abs(state.x) > 1.42 ? Math.min(roadSpeed, 38) : roadSpeed;
-    const rate = brake ? 43 : state.boost > 0 ? 34 : state.speed > desiredSpeed ? 10 : accelerating ? 24 : 14;
+    if (state.reversing && !brake) {
+      state.speed = 0;
+      state.reversing = false;
+    }
+    if (state.recovery && brake && state.speed === 0) state.reversing = true;
+    const holding = state.cooldown > 0 || (state.recovery && !input.up && !state.reversing);
+    const desiredSpeed = holding ? 0 : state.reversing ? 8 : brake ? 0 : Math.abs(state.x) > 1.42 ? Math.min(roadSpeed, 38) : roadSpeed;
+    const rate = state.reversing ? 12 : brake ? 43 : state.boost > 0 ? 34 : state.speed > desiredSpeed ? 10 : accelerating ? 24 : 14;
     state.speed = approach(state.speed, desiredSpeed, rate, dt);
 
     const steer = Number(Boolean(input.right)) - Number(Boolean(input.left));
     state.turnAmount = steer ? approach(state.turnAmount, steer, 8.6, dt) : 0;
-    const turnAuthority = state.blocked ? 1 : Math.min(1, state.speed / 8);
+    const turnAuthority = state.blocked || state.recovery ? 1 : Math.min(1, state.speed / 8);
     const yawRate = state.slip > 0 ? 1.03 : 1.62;
-    state.heading += state.turnAmount * turnAuthority * yawRate * dt;
+    const direction = state.reversing ? -1 : 1;
+    state.heading += direction * state.turnAmount * turnAuthority * yawRate * dt;
+    if (state.recovery && steer) {
+      // Let the driver turn away even while holding the accelerator against a
+      // bumper. Test the pivot independently so rejected travel cannot undo it.
+      const from = footprint('player', state.worldX, state.worldY, oldHeading);
+      const to = playerFootprint(state);
+      const pivot = firstSolid(state, field, from, to);
+      state.heading = oldHeading + (state.heading - oldHeading) * pivot.travel;
+      oldHeading = state.heading;
+    }
     state.angle = signedAngle(state.heading - RaceTrack.heading(state.s));
     if (state.slip > 0) {
       const correction = signedAngle(state.heading - state.travelHeading);
@@ -178,8 +279,8 @@
     if (state.blocked) {
       const side = Math.sign(state.x);
       const canRejoin = state.blocked === 'start'
-        ? Math.cos(state.angle) > 0.05
-        : side * Math.sin(state.angle) < -0.05;
+        ? direction * Math.cos(state.angle) > 0.05
+        : direction * side * Math.sin(state.angle) < -0.05;
       if (!canRejoin) {
         state.speed = 0;
         state.vx = 0;
@@ -190,7 +291,7 @@
       state.travelHeading = state.heading;
     }
 
-    const dist = state.speed * dt * RaceTrack.pixelsPerMetre;
+    const dist = direction * state.speed * dt * RaceTrack.pixelsPerMetre;
     const dx = Math.sin(state.travelHeading) * dist;
     const dy = -Math.cos(state.travelHeading) * dist;
     const next = locate(state.worldX + dx, state.worldY + dy, state.s);
@@ -203,16 +304,30 @@
     const edge = shoulderEdge - Math.max(0.11 * onDeck, 0.25 * taper);
     if (Math.abs(next.lane) > edge || next.s < -0.0001) {
       state.blocked = next.s < 0 ? 'start' : 'shoulder';
-      state.speed = 0;
-      state.vx = 0;
-      state.boost = 0;
-      state.events.push('shoulder');
-      message(state, next.s < 0 ? '起点边界 · 转向赛道' :
-        onDeck === 1 ? '擦到桥栏 · 转向赛道' : '冲出路肩 · 转向赛道');
+      stopAtImpact(state, state.blocked, state.speed);
       return dt;
     }
 
+    const from = footprint('player', state.worldX, state.worldY, oldHeading);
+    const to = footprint('player', state.worldX + dx, state.worldY + dy, state.heading);
     const fraction = next.s > courseLength ? (courseLength - state.s) / (next.s - state.s) : 1;
+    const contact = firstSolid(state, field, from, to);
+    const solid = contact.body;
+    if (solid && contact.travel < fraction) {
+      // Leave a sub-pixel gap so resting contact is stable across repeated inputs.
+      const travel = Math.max(0, contact.travel - .0001);
+      state.worldX += dx * travel;
+      state.worldY += dy * travel;
+      state.heading = oldHeading + (state.heading - oldHeading) * travel;
+      const stopped = locate(state.worldX, state.worldY, state.s);
+      state.s = Math.max(0, stopped.s);
+      state.x = stopped.lane;
+      state.angle = signedAngle(state.heading - RaceTrack.heading(state.s));
+      stopAtImpact(state, solid, relativeSpeed(state, solid));
+      return dt;
+    }
+    if (state.recovery && !state.reversing && state.speed > 4 && !state.contactBodies.size) state.recovery = false;
+
     state.worldX += dx * fraction;
     state.worldY += dy * fraction;
     state.vx = (next.lane - state.x) / dt;
@@ -223,6 +338,7 @@
   }
 
   function moveTraffic(car, dt) {
+    car.speed = approach(car.speed, car.cruise, 8, dt);
     car.s += car.speed * dt;
     // Ease just beyond the obstacle, then settle back into the original lane.
     let ahead = Infinity;
@@ -334,24 +450,36 @@
     car.s += distance;
   }
 
+  function moveVehicle(state, car, field, dt) {
+    if (car.wait > 0) {
+      car.wait = Math.max(0, car.wait - dt);
+      return;
+    }
+    const close = Math.abs(car.s - state.s) < 65;
+    const from = close && bodyFootprint(car);
+    const s = car.s, x = car.x, angle = car.angle;
+    if (car.cruise) moveTraffic(car, dt);
+    else moveRival(car, field, state.time - dt, dt);
+    if (!close) return;
+    const t = hitFraction(from, bodyFootprint(car), playerFootprint(state));
+    if (t >= 1) return;
+    const speedAtImpact = relativeSpeed(state, car);
+    const safe = Math.max(0, t - .0001);
+    car.s = s + (car.s - s) * safe;
+    car.x = x + (car.x - x) * safe;
+    car.angle = angle + (car.angle - angle) * safe;
+    if (car.finishTime != null && car.s < courseLength) car.finishTime = null;
+    stopAtImpact(state, car, speedAtImpact);
+    car.speed = 0;
+  }
+
   function raceRivals(state, field, dt) {
     let ahead = 0;
     for (const rival of state.rivals) {
-      moveRival(rival, field, state.time - dt, dt);
+      if (rival.active) moveVehicle(state, rival, field, dt);
       const leadsPlayer = state.s < courseLength ? rival.s > state.s
         : rival.finishTime !== null && rival.finishTime < state.time;
       if (leadsPlayer) ahead++;
-      const touching = rival.finishTime === null && Math.abs(state.x - rival.x) < .40 && Math.abs(state.s - rival.s) < 14;
-      if (touching && !rival.inContact && state.cooldown <= 0) {
-        state.hits++;
-        state.boost = 0;
-        state.cooldown = .85;
-        state.speed *= .83;
-        rival.speed *= .86;
-        state.events.push('traffic');
-        message(state, '擦碰对手');
-      }
-      rival.inContact = touching;
     }
     state.position = 1 + ahead;
   }
@@ -362,8 +490,13 @@
     state.cooldown = Math.max(0, state.cooldown - tick);
     state.eventTimer = Math.max(0, state.eventTimer - tick);
     if (state.eventTimer === 0) state.event = '';
+    for (const body of state.contactBodies) {
+      const separated = typeof body === 'string' ? body !== state.blocked :
+        !body.active || Math.abs(body.s - state.s) > 65 || !nearContact(playerFootprint(state), bodyFootprint(body));
+      if (separated) state.contactBodies.delete(body);
+    }
     const before = state.s;
-    const dt = drive(state, input, tick);
+    const dt = drive(state, input, tick, field);
     state.time += dt;
     const nextSector = RaceTrack.sectors[state.splitTimes.length + 1];
     const line = nextSector ? nextSector.start : courseLength;
@@ -375,8 +508,8 @@
 
     for (const object of state.objects) {
       if (!object.active) continue;
-      if (object.speed) {
-        moveTraffic(object, dt);
+      if (object.cruise) {
+        moveVehicle(state, object, field, dt);
         if (object.s > state.length + 45) object.active = false;
         if (!object.overtaken && object.s < state.s - contacts[object.kind].depth) {
           object.overtaken = true;
@@ -385,9 +518,10 @@
         }
       }
       const contact = contacts[object.kind];
-      if (Math.abs(state.x) <= 1.5 && state.s < state.length - 65 && !object.touched &&
+      if ((object.kind === 'boost' || object.kind === 'oil') && !state.recovery &&
+          Math.abs(state.x) <= 1.5 && !object.touched &&
           Math.abs(state.s - object.s) <= contact.depth &&
-          Math.abs(state.x - object.x) <= contact.width) hit(state, object);
+          Math.abs(state.x - object.x) <= contact.width) crossSurface(state, object);
     }
     raceRivals(state, field, dt);
     if (state.s >= state.length) {
@@ -398,6 +532,7 @@
 
   function step(state, dt, input = {}) {
     state.events.length = 0;
+    state.impactSpeed = 0;
     if (state.finished || !Number.isFinite(dt) || dt <= 0) return state;
     state.carry += dt;
     const field = state.objects.concat(state.rivals, state);

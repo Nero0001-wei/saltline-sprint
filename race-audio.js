@@ -117,8 +117,10 @@
 
     function update(state, input) {
       speed = Math.round(state.speed * 10) / 10;
-      throttle = input.down ? 0 : state.boost > 0 ? 1 : input.up ? .85 : .22;
-      skid = Math.max(state.slip > 0 ? .9 : 0, input.down ? Math.min(1, speed / 60) : 0,
+      const braking = input.down && !state.reversing;
+      const onThrottle = input.up || (state.reversing && input.down);
+      throttle = braking ? 0 : state.boost > 0 ? 1 : onThrottle ? .85 : .22;
+      skid = Math.max(state.slip > 0 ? .9 : 0, braking ? Math.min(1, speed / 60) : 0,
         Math.abs(state.turnAmount) * Math.max(0, speed - 32) / 95);
       gravel = Math.abs(state.x) > 1.42 ? 1 : 0;
       tuneEngine();
